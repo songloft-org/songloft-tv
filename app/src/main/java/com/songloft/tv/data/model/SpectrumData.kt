@@ -68,8 +68,10 @@ class SpectrumData private constructor(
             bb.position(10)
             val count = bb.int
             if (frameMs <= 0 || bands <= 0 || bands > 256 || count < 0) return null
-            val need = HEADER_SIZE + count * bands
-            if (need > buf.size) return null
+            // count(u32) 可达 21 亿，乘 bands 用 Int 会溢出成负数，
+            // 让长度校验失效并在 ByteArray(负数) 崩溃。用 Long 计算。
+            val need = HEADER_SIZE.toLong() + count.toLong() * bands
+            if (need > buf.size.toLong()) return null
             val frames = ByteArray(count * bands)
             System.arraycopy(buf, HEADER_SIZE, frames, 0, frames.size)
             return SpectrumData(frameMs, bands, frames)
