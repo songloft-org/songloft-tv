@@ -47,6 +47,11 @@ class PreferencesDataStore @Inject constructor(
         private val PRE_TRANSCODE_ENABLED = booleanPreferencesKey("pre_transcode_enabled")
         val LYRIC_HIGHLIGHT_COLOR = intPreferencesKey("lyric_highlight_color")
         val LYRIC_FONT_SIZE = intPreferencesKey("lyric_font_size")
+        // 音频频谱：开关（默认关）+ 配色（0=黑白，1=彩色，默认彩色）
+        private val SPECTRUM_ENABLED = booleanPreferencesKey("spectrum_enabled")
+        private val SPECTRUM_PALETTE = intPreferencesKey("spectrum_palette")
+        // 切歌淡入淡出：默认开启，音量倍率只作用于播放器，不改系统音量
+        private val CROSSFADE_ENABLED = booleanPreferencesKey("crossfade_enabled")
         // 播放器皮肤：0=海报，1=经典大屏
         private val PLAYER_SKIN = intPreferencesKey("player_skin")
         // 用户自定义 GitHub 加速源前缀，空串 = 直连
@@ -105,6 +110,11 @@ class PreferencesDataStore @Inject constructor(
     val lyricHighlightColor: Flow<Int> = context.dataStore.data.map { it[LYRIC_HIGHLIGHT_COLOR] ?: 2 }
     // 歌词字号：当前句字号 sp，默认 30；非当前句/翻译行按比例派生
     val lyricFontSize: Flow<Int> = context.dataStore.data.map { it[LYRIC_FONT_SIZE] ?: 30 }
+    // 音频频谱开关（默认关）
+    val spectrumEnabled: Flow<Boolean> = context.dataStore.data.map { it[SPECTRUM_ENABLED] ?: false }
+    // 音频频谱配色：0=黑白，1=彩色（默认彩色）
+    val spectrumPalette: Flow<Int> = context.dataStore.data.map { it[SPECTRUM_PALETTE] ?: 1 }
+    val crossfadeEnabled: Flow<Boolean> = context.dataStore.data.map { it[CROSSFADE_ENABLED] ?: true }
     // 播放器皮肤序号：对应 PlayerSkin.ordinal，默认海报
     val playerSkin: Flow<Int> = context.dataStore.data.map { it[PLAYER_SKIN] ?: 0 }
     // 用户自定义 GitHub 加速源前缀，默认直连
@@ -221,6 +231,18 @@ class PreferencesDataStore @Inject constructor(
 
     suspend fun setLyricFontSize(size: Int) {
         context.dataStore.edit { it[LYRIC_FONT_SIZE] = size }
+    }
+
+    suspend fun setSpectrumEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[SPECTRUM_ENABLED] = enabled }
+    }
+
+    suspend fun setSpectrumPalette(palette: Int) {
+        context.dataStore.edit { it[SPECTRUM_PALETTE] = palette }
+    }
+
+    suspend fun setCrossfadeEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[CROSSFADE_ENABLED] = enabled }
     }
 
     suspend fun setPlayerSkin(ordinal: Int) {

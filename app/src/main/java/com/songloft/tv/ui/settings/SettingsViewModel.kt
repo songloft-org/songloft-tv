@@ -60,6 +60,10 @@ data class SettingsUiState(
     val crashLogFileNames: List<String> = emptyList(),
     val lyricHighlightColor: Int = 2,
     val lyricFontSize: Int = 30,
+    // 音频频谱：开关 + 配色（0=黑白，1=彩色）
+    val spectrumEnabled: Boolean = false,
+    val spectrumPalette: Int = 1,
+    val crossfadeEnabled: Boolean = true,
     val fontSizeScale: Int = 1,
     val playCacheMb: Int = 0,
     val playCacheUsageBytes: Long = 0,
@@ -145,6 +149,21 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             dataStore.lyricFontSize.collect { size ->
                 _uiState.value = _uiState.value.copy(lyricFontSize = size)
+            }
+        }
+        viewModelScope.launch {
+            dataStore.spectrumEnabled.collect { enabled ->
+                _uiState.value = _uiState.value.copy(spectrumEnabled = enabled)
+            }
+        }
+        viewModelScope.launch {
+            dataStore.spectrumPalette.collect { palette ->
+                _uiState.value = _uiState.value.copy(spectrumPalette = palette)
+            }
+        }
+        viewModelScope.launch {
+            dataStore.crossfadeEnabled.collect { enabled ->
+                _uiState.value = _uiState.value.copy(crossfadeEnabled = enabled)
             }
         }
         viewModelScope.launch {
@@ -273,6 +292,19 @@ class SettingsViewModel @Inject constructor(
 
     fun setLyricFontSize(size: Int) {
         viewModelScope.launch { dataStore.setLyricFontSize(size) }
+    }
+
+    fun setSpectrumEnabled(enabled: Boolean) {
+        viewModelScope.launch { dataStore.setSpectrumEnabled(enabled) }
+    }
+
+    fun setSpectrumPalette(palette: Int) {
+        viewModelScope.launch { dataStore.setSpectrumPalette(palette) }
+    }
+
+    fun setCrossfadeEnabled(enabled: Boolean) {
+        _uiState.value = _uiState.value.copy(crossfadeEnabled = enabled)
+        viewModelScope.launch { dataStore.setCrossfadeEnabled(enabled) }
     }
 
     fun setFontSizeScale(scale: Int) {

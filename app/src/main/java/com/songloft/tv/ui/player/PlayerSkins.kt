@@ -111,6 +111,18 @@ fun PosterPlayerSkin(
                 modifier = Modifier.fillMaxWidth().basicMarquee()
             )
 
+            // 音频频谱（开关开启且有数据时显示）
+            if (uiState.spectrumEnabled && uiState.spectrumData != null) {
+                Spacer(Modifier.height(12.dp))
+                SpectrumVisualizer(
+                    spectrum = uiState.spectrumData,
+                    positionMs = uiState.currentPosition,
+                    palette = uiState.spectrumPalette,
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    barColor = PlayerColors.TextSecondary
+                )
+            }
+
             Spacer(Modifier.height(40.dp))
 
             LyricsPanel(
@@ -201,6 +213,18 @@ fun ClassicPlayerSkin(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+
+                // 音频频谱（开关开启且有数据时显示）
+                if (uiState.spectrumEnabled && uiState.spectrumData != null) {
+                    Spacer(Modifier.height(10.dp))
+                    SpectrumVisualizer(
+                        spectrum = uiState.spectrumData,
+                        positionMs = uiState.currentPosition,
+                        palette = uiState.spectrumPalette,
+                        modifier = Modifier.fillMaxWidth().height(40.dp),
+                        barColor = PlayerColors.TextSecondary
+                    )
+                }
             }
         }
 

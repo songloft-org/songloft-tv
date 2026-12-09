@@ -4,8 +4,11 @@ import com.songloft.tv.data.api.ApiClient
 import com.songloft.tv.data.api.FacetResponse
 import com.songloft.tv.data.api.LyricResponse
 import com.songloft.tv.data.api.SongListResponse
+import com.songloft.tv.data.api.SpectrumResponse
 import com.songloft.tv.data.model.FacetItem
 import com.songloft.tv.data.model.Song
+import com.songloft.tv.data.model.SpectrumData
+import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -72,6 +75,16 @@ class SongRepository @Inject constructor() {
             val resp = api.getSongLyric(songId, refresh)
             if (resp.lyric.isNullOrBlank() && resp.lxlyric.isNullOrBlank()) throw Exception("无歌词")
             resp
+        }
+    }
+
+    /** 读取并解码某首歌的频谱数据；服务端缺数据时按需生成，失败返回 failure。 */
+    suspend fun getSpectrum(songId: Long): Result<SpectrumData> = withContext(Dispatchers.IO) {
+        runCatching {
+            val resp: SpectrumResponse = api.getSpectrum(songId)
+            val encoded = resp.data ?: throw Exception("频谱数据为空")
+            val bytes = Base64.decode(encoded, Base64.DEFAULT)
+            SpectrumData.decode(bytes) ?: throw Exception("频谱数据格式错误")
         }
     }
 

@@ -404,6 +404,31 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(24.dp))
 
+        SettingsSection("切歌淡入淡出（平滑切换，避免爆音）") {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OptionChip("开启", uiState.crossfadeEnabled) { viewModel.setCrossfadeEnabled(true) }
+                OptionChip("关闭", !uiState.crossfadeEnabled) { viewModel.setCrossfadeEnabled(false) }
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+
+        SettingsSection("音频频谱（播放页显示，数据由服务端预生成）") {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OptionChip("开启", uiState.spectrumEnabled) { viewModel.setSpectrumEnabled(true) }
+                OptionChip("关闭", !uiState.spectrumEnabled) { viewModel.setSpectrumEnabled(false) }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("配色", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OptionChip("黑白", uiState.spectrumPalette == 0) { viewModel.setSpectrumPalette(0) }
+                OptionChip("彩色", uiState.spectrumPalette == 1) { viewModel.setSpectrumPalette(1) }
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+
         SettingsSection("字体大小（全局文字、标题等缩放）") {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val scale = uiState.fontSizeScale
