@@ -55,6 +55,9 @@ class PreferencesDataStore @Inject constructor(
         val FONT_SIZE_SCALE = intPreferencesKey("font_size_scale")
         private val PLAY_MODE = stringPreferencesKey("play_mode")
         private val PLAY_CACHE_MB = intPreferencesKey("play_cache_mb")
+        // 本机下载缓存上限：首数（0=不限）、容量 MB（0=不限）
+        private val OFFLINE_CACHE_MAX_SONGS = intPreferencesKey("offline_cache_max_songs")
+        private val OFFLINE_CACHE_MAX_MB = intPreferencesKey("offline_cache_max_mb")
         private val CACHE_SERVER_URL = stringPreferencesKey("cache_server_url")
         // 用户置顶歌单 id（逗号分隔），下标 0 最前
         private val PINNED_PLAYLISTS = stringPreferencesKey("pinned_playlists")
@@ -113,6 +116,8 @@ class PreferencesDataStore @Inject constructor(
     val fontSizeScale: Flow<Int> = context.dataStore.data.map { it[FONT_SIZE_SCALE] ?: 1 }
     // 播放缓存：MB，0=关闭（默认）；仅当缓存归属服务器与当前 serverUrl 一致时才复用缓存目录
     val playCacheMb: Flow<Int> = context.dataStore.data.map { it[PLAY_CACHE_MB] ?: 0 }
+    val offlineCacheMaxSongs: Flow<Int> = context.dataStore.data.map { it[OFFLINE_CACHE_MAX_SONGS] ?: 0 }
+    val offlineCacheMaxMb: Flow<Int> = context.dataStore.data.map { it[OFFLINE_CACHE_MAX_MB] ?: 0 }
     val cacheServerUrl: Flow<String?> = context.dataStore.data.map { it[CACHE_SERVER_URL] }
     val pinnedPlaylistIds: Flow<List<Long>> = context.dataStore.data.map {
         it[PINNED_PLAYLISTS]?.split(",")?.mapNotNull { s -> s.toLongOrNull() } ?: emptyList()
@@ -237,6 +242,14 @@ class PreferencesDataStore @Inject constructor(
 
     suspend fun setPlayCacheMb(mb: Int) {
         context.dataStore.edit { it[PLAY_CACHE_MB] = mb }
+    }
+
+    suspend fun setOfflineCacheMaxSongs(n: Int) {
+        context.dataStore.edit { it[OFFLINE_CACHE_MAX_SONGS] = n.coerceAtLeast(0) }
+    }
+
+    suspend fun setOfflineCacheMaxMb(mb: Int) {
+        context.dataStore.edit { it[OFFLINE_CACHE_MAX_MB] = mb.coerceAtLeast(0) }
     }
 
     suspend fun setCacheServerUrl(url: String) {

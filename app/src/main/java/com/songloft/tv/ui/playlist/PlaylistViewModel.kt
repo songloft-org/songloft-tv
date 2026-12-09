@@ -10,6 +10,10 @@ import com.songloft.tv.data.repository.FavoriteRepository
 import com.songloft.tv.data.repository.PlaylistCoverRepository
 import com.songloft.tv.data.repository.PlaylistRepository
 import com.songloft.tv.data.storage.PreferencesDataStore
+import com.songloft.tv.domain.PlayerController
+import com.songloft.tv.data.api.UrlHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,7 +46,8 @@ data class PlaylistDetailUiState(
     /** 服务端原始总数（含电台），仅用于载入进度显示 */
     val allServerTotal: Int = 0,
     val isLoading: Boolean = true,
-    val error: String? = null
+    val error: String? = null,
+    val cacheMessage: String? = null
 )
 
 @HiltViewModel
@@ -51,7 +56,8 @@ class PlaylistViewModel @Inject constructor(
     private val favoriteRepository: FavoriteRepository,
     private val allSongsCache: AllSongsCache,
     private val playlistCoverRepository: PlaylistCoverRepository,
-    private val preferencesDataStore: PreferencesDataStore
+    private val preferencesDataStore: PreferencesDataStore,
+    private val playerController: PlayerController
 ) : ViewModel() {
 
     private val _listState = MutableStateFlow(PlaylistListUiState())
@@ -278,6 +284,31 @@ class PlaylistViewModel @Inject constructor(
         _detailState.value = PlaylistDetailUiState()
     }
 
+    /** 把当前歌单的歌批量下载到本机（首数/容量上限，先到哪个就停）。 */
+    fun cacheCurrentPlaylistOffline() {
+        val songs = _detailState.value.songs.filter { it.type != "radio" && !it.isVideo }
+        if (songs.isEmpty()) {
+            _detailState.value = _detailState.value.copy(cacheMessage = "无可缓存歌曲")
+            return
+        }
+        viewModelScope.launch {
+            _detailState.value = _detailState.value.copy(cacheMessage = "准备缓存 " + songs.size + " 首…")
+            val maxSongs = preferencesDataStore.offlineCacheMaxSongs.first()
+            val maxBytes = preferencesDataStore.offlineCacheMaxMb.first() * 1024L * 1024L
+            val result = withContext(Dispatchers.IO) {
+                playerController.offlineCache.cacheBatch(
+                    songs,
+                    urlOf = { s: Song -> UrlHelper.songPlayUrl(s.id, sourceFormat = s.format) },
+                    maxSongs = maxSongs,
+                    maxBytes = maxBytes,
+                )
+            }
+            _detailState.value = _detailState.value.copy(
+                cacheMessage = "已缓存 " + result.first + " 首，跳过 " + result.second + " 首，失败 " + result.third + " 首",
+            )
+        }
+    }
+
     companion object {
         const val SONGS_PAGE_SIZE = 500
         const val PLAYLIST_PAGE_SIZE = 100
@@ -292,4 +323,5 @@ fun orderWithPinnedFirst(playlists: List<Playlist>, pinnedIds: List<Long>): List
     val pinned = pinnedIds.mapNotNull { byId[it] }
     val pinnedSet = pinned.mapTo(mutableSetOf()) { it.id }
     return pinned + playlists.filterNot { it.id in pinnedSet }
+
 }

@@ -63,6 +63,10 @@ data class SettingsUiState(
     val fontSizeScale: Int = 1,
     val playCacheMb: Int = 0,
     val playCacheUsageBytes: Long = 0,
+    val offlineCacheMaxSongs: Int = 0,
+    val offlineCacheMaxMb: Int = 0,
+    val offlineCacheCount: Int = 0,
+    val offlineCacheBytes: Long = 0,
     val keyMapping: KeyMapping = KeyMapping(),
     val preTranscodeEnabled: Boolean = false,
     val autoUpdateCheck: Boolean = true
@@ -158,6 +162,17 @@ class SettingsViewModel @Inject constructor(
                 refreshPlayCacheUsage()
             }
         }
+        viewModelScope.launch {
+            dataStore.offlineCacheMaxSongs.collect { n ->
+                _uiState.value = _uiState.value.copy(offlineCacheMaxSongs = n)
+            }
+        }
+        viewModelScope.launch {
+            dataStore.offlineCacheMaxMb.collect { mb ->
+                _uiState.value = _uiState.value.copy(offlineCacheMaxMb = mb)
+            }
+        }
+        refreshOfflineCacheUsage()
         viewModelScope.launch {
             dataStore.keyMapping.collect { mapping ->
                 _uiState.value = _uiState.value.copy(keyMapping = mapping)
@@ -323,6 +338,28 @@ class SettingsViewModel @Inject constructor(
 
     fun clearPlayCache() {
         playerController.clearPlayCache { _ -> refreshPlayCacheUsage() }
+    }
+    fun setOfflineCacheMaxSongs(n: Int) {
+        viewModelScope.launch { dataStore.setOfflineCacheMaxSongs(n) }
+    }
+
+    fun setOfflineCacheMaxMb(mb: Int) {
+        viewModelScope.launch { dataStore.setOfflineCacheMaxMb(mb) }
+    }
+
+    fun refreshOfflineCacheUsage() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val count = runCatching { playerController.offlineCache.cachedCount() }.getOrDefault(0)
+            val bytes = runCatching { playerController.offlineCache.totalBytes() }.getOrDefault(0L)
+            _uiState.update { it.copy(offlineCacheCount = count, offlineCacheBytes = bytes) }
+        }
+    }
+
+    fun clearOfflineCache() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { playerController.offlineCache.clearAll() }
+            refreshOfflineCacheUsage()
+        }
     }
 
     // 重启应用：先发启动 Intent 再退出进程，由系统重新拉起（部分设置如播放缓存大小需重启生效）

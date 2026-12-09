@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.songloft.tv.util.AppText as Text
@@ -205,7 +206,22 @@ fun PlaylistDetailScreen(
                                         }
                                     }
                                 )
+                                ActionButton(
+                                    icon = Icons.Rounded.Save,
+                                    label = "缓存到本机",
+                                    enabled = canPlayAll,
+                                    onClick = { viewModel.cacheCurrentPlaylistOffline() }
+                                )
                             }
+
+                        if (uiState.cacheMessage != null) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = uiState.cacheMessage!!,
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                            )
+                        }
                         }
                     }
 
