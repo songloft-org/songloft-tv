@@ -258,6 +258,67 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(24.dp))
 
+        Spacer(Modifier.height(24.dp))
+
+        SettingsSection("本机下载缓存（离线可播）") {
+            Text(
+                text = "缓存占用：${uiState.offlineCacheCount} 首 / ${formatBytes(uiState.offlineCacheBytes)}",
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(text = "歌曲数上限", fontSize = 14.sp)
+                OptionChip(
+                    label = if (uiState.offlineCacheMaxSongs == 0) "不限" else "${uiState.offlineCacheMaxSongs} 首",
+                    isSelected = false,
+                    onClick = {
+                        val opts = listOf(0, 20, 50, 100, 200, 500)
+                        val next = opts[(opts.indexOf(uiState.offlineCacheMaxSongs) + 1) % opts.size]
+                        viewModel.setOfflineCacheMaxSongs(next)
+                    }
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(text = "容量上限", fontSize = 14.sp)
+                OptionChip(
+                    label = if (uiState.offlineCacheMaxMb == 0) "不限" else "${uiState.offlineCacheMaxMb} MB",
+                    isSelected = false,
+                    onClick = {
+                        val opts = listOf(0, 500, 1024, 2048, 5120, 10240)
+                        val next = opts[(opts.indexOf(uiState.offlineCacheMaxMb) + 1) % opts.size]
+                        viewModel.setOfflineCacheMaxMb(next)
+                    }
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "两个上限先到哪个就停；已缓存歌曲在播放时优先读本地文件。",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                OptionChip(
+                    label = "清空本机缓存",
+                    isSelected = false,
+                    onClick = { viewModel.clearOfflineCache() }
+                )
+            }
+        }
+
         SettingsSection("背景播放（退出应用后继续播放）") {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OptionChip("是", uiState.backgroundPlayback) { viewModel.setBackgroundPlayback(true) }

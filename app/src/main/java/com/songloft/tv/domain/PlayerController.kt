@@ -155,6 +155,11 @@ class PlayerController @Inject constructor(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
+    /** 本机下载缓存；播放时优先读本地文件，断网可播。 */
+    val offlineCache = com.songloft.tv.data.cache.SongDownloadCache(context)
+
+    init { scope.launch { offlineCache.warmUp() } }
+
     private var audioQuality: String? = null
     private var preTranscodeEnabledCache: Boolean = false // 预转码总开关状态
 
@@ -1559,7 +1564,11 @@ class PlayerController @Inject constructor(
 
     private fun buildMediaItem(song: Song, track: Track? = null): MediaItem {
         val radioUrl = if (song.type == "radio") UrlHelper.resolve(song.url) else null
-        val uri = UrlHelper.resolve(track?.url)
+        // 本机下载缓存优先（纯音频单曲；多音轨/视频仍需走网络保留轨选择）
+        val offlinePath = offlineCache.cachedPathSync(song.id)
+        val uri = if (offlinePath != null && track == null && !song.isVideo && song.type != "radio") {
+            android.net.Uri.fromFile(java.io.File(offlinePath)).toString()
+        } else UrlHelper.resolve(track?.url)
             ?: radioUrl
             ?: UrlHelper.songPlayUrl(
                 song.id,
