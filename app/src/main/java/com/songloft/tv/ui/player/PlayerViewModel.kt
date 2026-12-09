@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.songloft.tv.data.config.ConfigWebServer
 import com.songloft.tv.data.model.LyricLine
 import com.songloft.tv.data.model.Song
+import com.songloft.tv.data.model.SpectrumData
 import com.songloft.tv.data.model.Track
 import com.songloft.tv.data.repository.FavoriteRepository
 import com.songloft.tv.data.repository.SongRepository
@@ -66,6 +67,10 @@ data class PlayerUiState(
     val vocalRemovalEnabled: Boolean = false,
     val lyricHighlightColor: Int = 2,
     val lyricFontSize: Int = 30,
+    // 音频频谱：服务端预生成数据 + 显示偏好（开关/配色）
+    val spectrumData: SpectrumData? = null,
+    val spectrumEnabled: Boolean = false,
+    val spectrumPalette: Int = 1,
     // 播放器皮肤（仅正常音乐模式生效）
     val playerSkin: PlayerSkin = PlayerSkin.POSTER,
     // 控制栏常驻：开启后底部功能菜单不自动隐藏
@@ -95,6 +100,8 @@ class PlayerViewModel @Inject constructor(
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
     private var lyricSongId: Long? = null
+    // 频谱已加载的歌曲 id：切歌时重新拉取并缓存
+    private var spectrumSongId: Long? = null
 
     // 主页空闲跳转进入时的挂起标志：MediaController 未连接前 isPlaying 还是 false，等首次同步出歌曲再激活
     private var screensaverPending = false
@@ -148,6 +155,16 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             dataStore.lyricFontSize.collect { size ->
                 _uiState.update { it.copy(lyricFontSize = size) }
+            }
+        }
+        viewModelScope.launch {
+            dataStore.spectrumEnabled.collect { enabled ->
+                _uiState.update { it.copy(spectrumEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            dataStore.spectrumPalette.collect { palette ->
+                _uiState.update { it.copy(spectrumPalette = palette) }
             }
         }
         viewModelScope.launch {
@@ -217,6 +234,15 @@ class PlayerViewModel @Inject constructor(
                         // 电台是持续流媒体，无歌词，直接清空避免残留上一首歌词
                         _uiState.update {
                             it.copy(lyrics = emptyList(), currentLyricIndex = -1, isLyricRefreshing = false)
+                        }
+                    }
+                    // 频谱：切歌时同步拉取；电台/视频无频谱，清空避免残留
+                    if (songId != spectrumSongId) {
+                        spectrumSongId = songId
+                        if (s.currentSong?.type != "radio" && s.currentSong?.isVideo != true) {
+                            loadSpectrum(songId)
+                        } else {
+                            _uiState.update { it.copy(spectrumData = null) }
                         }
                     }
                     _uiState.update {
@@ -376,6 +402,29 @@ class PlayerViewModel @Inject constructor(
                 _uiState.update { it.copy(lyrics = parsed) }
             }
         }
+    }
+
+    /** 拉取该曲频谱数据。首次访问缺数据时服务端会按需生成，可能稍慢；失败时留空（UI 隐藏频谱）。 */
+    private fun loadSpectrum(songId: Long) {
+        _uiState.update { it.copy(spectrumData = null) }
+        viewModelScope.launch {
+            songRepository.getSpectrum(songId).onSuccess { data ->
+                // 切歌竞态：只有仍是当前歌曲才写入，避免旧歌频谱盖到新歌
+                if (_uiState.value.currentSong?.id == songId) {
+                    _uiState.update { it.copy(spectrumData = data) }
+                }
+            }
+        }
+    }
+
+    fun setSpectrumEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(spectrumEnabled = enabled) }
+        viewModelScope.launch { dataStore.setSpectrumEnabled(enabled) }
+    }
+
+    fun setSpectrumPalette(palette: Int) {
+        _uiState.update { it.copy(spectrumPalette = palette) }
+        viewModelScope.launch { dataStore.setSpectrumPalette(palette) }
     }
 
     /** 手动重新拉取歌词：refresh=1 让服务端跳过自动缓存（空/scraped/cached）重跑歌词插件搜索；权威歌词（file/embedded/manual）不被覆盖 */

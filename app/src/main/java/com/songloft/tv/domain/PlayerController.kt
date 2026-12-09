@@ -158,6 +158,11 @@ class PlayerController @Inject constructor(
     private var audioQuality: String? = null
     private var preTranscodeEnabledCache: Boolean = false // 预转码总开关状态
 
+    // 淡入淡出：只改 MediaController 的播放器音量倍率，绝不动系统音量。
+    // token 保证快速连切时旧渐变不会覆盖新渐变。
+    private var crossfadeEnabledCache: Boolean = true
+    private var crossfadeToken: Int = 0
+
     private var eqEnabledCache: Boolean = false
     private var eqBandsCache: List<Int> = emptyList()
 
@@ -190,6 +195,9 @@ class PlayerController @Inject constructor(
     init {
         scope.launch {
             dataStore.audioQuality.collect { audioQuality = it?.takeIf { q -> q.isNotBlank() } }
+        }
+        scope.launch {
+            dataStore.crossfadeEnabled.collect { crossfadeEnabledCache = it }
         }
         // 预转码总开关监听
         scope.launch {
@@ -337,6 +345,8 @@ class PlayerController @Inject constructor(
             }
             // 新歌默认回到第一轨（原唱），伴唱音效覆盖还原（同曲音轨切换保留覆盖）
             if (song != null && song.id != previousSong?.id) {
+                // 切歌淡入：播放列表切到新曲时从 0 渐入到 1；直播保持直接出声。
+                if (song.type != "radio") fadeInNewSong()
                 consecutiveErrors = 0
                 failedSongIds.clear()
                 setTrackSfxOverride(accompaniment = false)
@@ -454,6 +464,48 @@ class PlayerController @Inject constructor(
         }, ContextCompat.getMainExecutor(context))
     }
 
+    /**
+     * 切歌淡出：把播放器音量倍率按 20ms 一档降到 0，完成后执行 [switch]。
+     * 用户手动调系统音量与此无关（MediaController.setVolume 是播放器倍率）。
+     * 直播/首次播放不淡出。
+     */
+    private fun fadeOutThen(skipFade: Boolean, switch: () -> Unit) {
+        val token = ++crossfadeToken
+        if (!crossfadeEnabledCache || skipFade) {
+            // 不走渐变时必须把上一次残留的倍率放回 1，避免同曲重播/直播静音。
+            withController { it.setVolume(1f) }
+            switch()
+            return
+        }
+        scope.launch {
+            val steps = CROSSFADE_OUT_MS / CROSSFADE_STEP_MS
+            for (i in 1..steps) {
+                if (token != crossfadeToken) return@launch
+                withController { it.setVolume(1f - i.toFloat() / steps) }
+                delay(CROSSFADE_STEP_MS)
+            }
+            if (token == crossfadeToken) switch()
+        }
+    }
+
+    /** 新曲就绪后淡入到 1；被后续切歌打断时直接放到 1，避免卡在静音。 */
+    private fun fadeInNewSong() {
+        val token = ++crossfadeToken
+        if (!crossfadeEnabledCache) {
+            withController { it.setVolume(1f) }
+            return
+        }
+        scope.launch {
+            val steps = CROSSFADE_IN_MS / CROSSFADE_STEP_MS
+            for (i in 1..steps) {
+                if (token != crossfadeToken) return@launch
+                withController { it.setVolume(i.toFloat() / steps) }
+                delay(CROSSFADE_STEP_MS)
+            }
+            if (token == crossfadeToken) withController { it.setVolume(1f) }
+        }
+    }
+
     fun play(
         queue: List<Song>,
         index: Int,
@@ -462,6 +514,7 @@ class PlayerController @Inject constructor(
         startPositionMs: Long = 0L
     ) {
         val song = queue.getOrNull(index) ?: return
+        val previousSong = _state.value.currentSong
         consecutiveErrors = 0
         failedSongIds.clear()
         autoSkipOnError = true
@@ -476,14 +529,18 @@ class PlayerController @Inject constructor(
                 contextKey = contextKey
             )
         }
-        withController { c ->
-            c.setMediaItems(queue.map { buildMediaItem(it) }, index, startPositionMs)
-            applyPlayMode(c, activePlayMode())
-            c.prepare()
-            c.play()
+        fadeOutThen(
+            skipFade = previousSong == null || song.type == "radio" || previousSong.id == song.id,
+        ) {
+            withController { c ->
+                c.setMediaItems(queue.map { buildMediaItem(it) }, index, startPositionMs)
+                applyPlayMode(c, activePlayMode())
+                c.prepare()
+                c.play()
+            }
+            // 新播放从第一轨（原唱）开始（同曲重播时 onMediaItemTransition 不触发）
+            setTrackSfxOverride(accompaniment = false)
         }
-        // 新播放从第一轨（原唱）开始，伴唱音效覆盖还原（同曲重播时 onMediaItemTransition 不触发）
-        setTrackSfxOverride(accompaniment = false)
     }
 
     /** 续播：恢复快照中的队列与进度（电台为直播流，位置归零）并开始播放 */
@@ -501,14 +558,30 @@ class PlayerController @Inject constructor(
 
     fun pause() = withController { it.pause() }
 
-    fun next() = withController { it.seekToNextMediaItem() }
+    fun next() {
+        val current = _state.value.currentSong
+        fadeOutThen(skipFade = current?.type == "radio") {
+            withController { it.seekToNextMediaItem() }
+        }
+    }
 
-    fun previous() = withController { it.seekToPreviousMediaItem() }
+    fun previous() {
+        val current = _state.value.currentSong
+        fadeOutThen(skipFade = current?.type == "radio") {
+            withController { it.seekToPreviousMediaItem() }
+        }
+    }
 
-    fun playAt(index: Int) = withController { c ->
-        if (index in 0 until c.mediaItemCount) {
-            c.seekToDefaultPosition(index)
-            c.play()
+    fun playAt(index: Int) {
+        val current = _state.value.currentSong
+        val target = _state.value.queue.getOrNull(index)
+        fadeOutThen(skipFade = current?.type == "radio" || target?.type == "radio") {
+            withController { c ->
+                if (index in 0 until c.mediaItemCount) {
+                    c.seekToDefaultPosition(index)
+                    c.play()
+                }
+            }
         }
     }
 
@@ -1585,6 +1658,10 @@ class PlayerController @Inject constructor(
     companion object {
         private const val TAG = "PlayerController"
         private const val EMBEDDED_TRACK_PREFIX = "embedded:"
+        // 切歌淡入淡出：淡出 120ms / 淡入 180ms，每档 20ms
+        private const val CROSSFADE_OUT_MS = 120L
+        private const val CROSSFADE_IN_MS = 180L
+        private const val CROSSFADE_STEP_MS = 20L
         // 续播快照：播放中进度采样间隔 / 队列变化后防抖落盘时长 / 报错自动跳过的连续上限
         private const val SNAPSHOT_SAVE_INTERVAL_MS = 10_000L
         private const val SNAPSHOT_QUEUE_DEBOUNCE_MS = 1_000L

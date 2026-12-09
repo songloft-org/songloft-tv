@@ -30,6 +30,10 @@ interface SongloftApi {
         @Query("refresh") refresh: Boolean = false
     ): LyricResponse
 
+    /** 频谱数据（base64 编码的 SPC1），兼容纯文本传输。缺数据时服务端按需生成。 */
+    @GET("songs/{id}/spectrum.json")
+    suspend fun getSpectrum(@Path("id") id: Long): SpectrumResponse
+
     @GET("songs/stats")
     suspend fun getSongsStats(): LibraryStatsResponse
 
@@ -136,6 +140,12 @@ data class LyricResponse(
     val tlyric: String? = null,
     val rlyric: String? = null,
     val lxlyric: String? = null
+)
+
+/** GET /songs/{id}/spectrum.json — base64 编码的 SPC1 频谱数据。 */
+data class SpectrumResponse(
+    val format: String? = null,
+    val data: String? = null
 )
 
 data class SongListResponse(
