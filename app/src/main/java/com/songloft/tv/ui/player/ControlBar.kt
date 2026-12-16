@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -24,7 +25,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.Style
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -194,7 +194,7 @@ fun ControlBar(
                 if (showSkinButton) {
                     Spacer(Modifier.width(12.dp))
                     TransportButton(
-                        Icons.Rounded.Style,
+                        Icons.Rounded.Palette,
                         if (currentSkin == PlayerSkin.CLASSIC) "切换皮肤（当前：经典大屏）" else "切换皮肤（当前：海报）",
                         onCycleSkin
                     )
