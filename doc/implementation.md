@@ -85,12 +85,19 @@ baseUrl 为 `{serverUrl}/api/v1/`，全部 suspend 方法：
 
 ### 2.5 存储（`data/storage/PreferencesDataStore.kt`）
 
-DataStore 名 `songloft_tv_settings`，29 个 key：`server_url`、`theme_mode`(Int，0=跟随系统/1=浅色/2=深色/3=暗夜)、`theme_color`(String，默认 `"indigo"`)、`audio_quality`、`access_token`、`refresh_token`、`background_playback`、`use_custom_keyboard`、`ignored_version_code`、`eq_enabled`(Boolean)、`eq_preset`(Int，系统预设下标，-1=自定义)、`eq_bands`(String，逗号分隔 dB)、`sfx_enabled`(Boolean)、`sfx_mode`(String，virtualizer/bass_boost/loudness/reverb)、`sfx_strength`(Int，0-100)、`lyric_highlight_color`(Int)、`lyric_font_size`(Int，默认 30)、`player_skin`(Int，0=海报/1=经典大屏)、`github_proxy`(String，默认空=直连)、`play_cache_mb`(Int，MB，0=关闭)、`cache_server_url`(String，缓存归属服务器)、`key_mapping_up/down/left/right/back/confirm/top/bottom`(Int，自定义按键映射，0=未设置)。均以 Flow 暴露；按键映射以 `KeyMapping` 数据类聚合暴露，`setKeyMapping` 单次原子写 6+2 个 key。
+DataStore 名 `songloft_tv_settings`，45 个 key：`server_url`、`theme_mode`(Int，0=跟随系统/1=浅色/2=深色/3=暗夜)、`theme_color`(String，默认 `"indigo"`)、`audio_quality`、`access_token`、`refresh_token`、`remember_me`(Boolean)、`password`(String，仅记住登录时保存)、`background_playback`、`auto_resume_on_launch`(Boolean，默认 false)、`auto_open_player_on_launch`(Boolean，默认 false)、`player_controls_persistent`(Boolean，默认 false)、`screensaver_timeout_minutes`(Int，默认 0=关闭)、`use_custom_keyboard`(Boolean)、`auto_update_check`(Boolean，默认 true)、`ignored_version_code`(Int)、`eq_enabled`(Boolean)、`eq_preset`(String，系统预设 key/自定义)、`eq_bands`(String，逗号分隔 dB)、`sfx_enabled`(Boolean)、`sfx_mode`(String，virtualizer/bass_boost/loudness/reverb)、`sfx_strength`(Int，0-100)、`pre_transcode_enabled`(Boolean)、`lyric_highlight_color`(Int，1=白色/2=跟随主题色)、`lyric_font_size`(Int，默认 30)、`lyric_alignment`(Int，0=左对齐默认/1=居中)、`player_skin`(Int，0=海报/1=经典大屏)、`github_proxy`(String，默认空=直连)、`font_size_scale`(Int，0-3，默认 1)、`play_mode`(String，`PlayMode.name`，默认 `"ORDER"`)、`play_cache_mb`(Int，MB，0=关闭)、`offline_cache_max_songs`(Int，本机下载缓存首数上限，0=不限)、`offline_cache_max_mb`(Int，本机下载缓存容量上限 MB，0=不限)、`cache_server_url`(String，播放缓存归属服务器)、`pinned_playlists`(String，置顶歌单 id 逗号分隔)、`disclaimer_shown`(Boolean)、`key_mapping_up/down/left/right/back/confirm/top/bottom/accompaniment`(Int，自定义按键映射，0=未设置)。均以 Flow 暴露；按键映射以 `KeyMapping` 数据类聚合暴露，`setKeyMapping` 单次原子写 9 个 key。
 
-### 2.6 播放缓存（`data/cache/PlaybackCache.kt`）
+### 2.6 缓存（`data/cache/`）
 
-- **PlaybackCache**（object）：缓存目录 `cacheDir/play_cache`，提供 `dir`/`clear`（递归删除）/`usage`（统计文件总字节）。目录专用，勿存放其他文件。
+- **PlaybackCache**（object，播放缓存）：缓存目录 `cacheDir/play_cache`，提供 `dir`/`clear`（递归删除）/`usage`（统计文件总字节）。目录专用，勿存放其他文件。
 - **RoutingDataSource**：按 URL 路由的数据源包装。`open(dataSpec)` 时若 `uri.lastPathSegment` 以 `.m3u8` 结尾（HLS 直播清单）走纯 upstream——缓存会让 live 清单永久命中旧版本导致 `PlaylistStuckException` 卡死；其余资源（音频/视频/HLS 分片）走 CacheDataSource。其余方法（read/close/getUri/getResponseHeaders/addTransferListener）转发到当前选中源。
+- **SongDownloadCache**（本机下载缓存，用户主动下载离线可播；`PlayerController.offlineCache` 持有，`init` 中 `warmUp()` 在 IO 线程预热索引）：
+  - 落盘：`filesDir/offline_songs/{songId}.{format}`，索引 `index.json`（`{version:1, items:[{song_id, server_url, path, size, title, artist, format}]}`，兼容早期无 `server_url` 的 JSON 数组；先写 `.tmp` 再 rename 原子落盘）。下载过程用 `.part` 临时文件，成功后再 rename 为目标文件。
+  - 服务器隔离：条目记录 `server_url`，`ensureReadyLocked()` 按 `UrlHelper.currentServerUrl` 清理其他服务器的条目和文件；播放热路径 `cachedPathSync()` 同步校验服务器与文件存在，不匹配/缺失返回 null（切换服务器后不会误播旧文件）。
+  - 并发模型：`stateMutex` 保护索引加载/清理/写入（索引为不可变 Map 快照 + `@Volatile`，供主线程无锁读），`downloadMutex` 串行化下载；下载 IO 期间不持索引锁，不阻塞设置页占用查询/心跳。下载前与落盘时都会二次检查去重与上限，避免并发重复下载同一首。
+  - 上限：`maxSongs`（首数）与 `maxBytes`（总字节）并存，先到先停（参数 0=不限）；下载前用 `Content-Length` 预判剩余容量，不足直接 `Limit`，避免整首下完再删；`cacheBatch()` 按顺序缓存，遇到 `Limit` 立即结束并把剩余歌曲计入跳过，返回 `(已缓存含已存在, 跳过, 失败)`。
+  - 网络：复用 `ApiClient.getHttpClient()`（`AuthInterceptor` 自动附加 token、401 由 `TokenAuthenticator` 刷新、统一超时/TLS 配置）；`CancellationException` 清理 `.part` 后重抛。
+  - 其他：`remove(id)` 删除单首（暂无 UI 入口）；`clearAll()` 清空目录下全部文件（含 `.part/.tmp` 残留）与索引；`cachedCount()`/`totalBytes()` 供设置页展示占用。
 
 ### 2.7 UrlHelper（`data/api/UrlHelper.kt`）
 
@@ -132,7 +139,8 @@ DataStore 名 `songloft_tv_settings`，29 个 key：`server_url`、`theme_mode`(
 - **双音轨切换 `switchTrack(track)`**，两种机制：
   1. 服务端多文件音轨：记录进度 → `replaceMediaItem` 重建 MediaItem → `seekTo` 续播；`onMediaItemTransition` 中同曲 id 不重置 currentTrack；
   2. 内嵌音轨（如 MKV 多音轨，`onTracksChanged` 中检出多个音频 TrackGroup）：`TrackSelectionOverride` 无缝选轨，不重建。
-- **URI 构建 `buildMediaItem`** 优先级：track.url → 电台 song.url（type=radio）→ `UrlHelper.songPlayUrl(id, quality, track)`；以 `.m3u8` 结尾时显式设 `APPLICATION_M3U8` MimeType 走 HLS。
+- **URI 构建 `buildMediaItem`** 优先级：本机下载缓存命中（`SongDownloadCache.cachedPathSync(id)`，仅未指定 track 的非电台/非视频纯音频单曲，直接使用 `file://` 本地文件，离线可播）→ track.url → 电台 song.url（type=radio）→ `UrlHelper.songPlayUrl(id, transcodeFormat, track, isVideo, sourceFormat)`；以 `.m3u8` 结尾时显式设 `APPLICATION_M3U8` MimeType 走 HLS。
+- **本机下载缓存**：`val offlineCache = SongDownloadCache(context)` 公开给歌单页批量缓存与设置页占用/清空使用；`init` 里 `scope.launch { offlineCache.warmUp() }` 预热索引（IO 线程）。详细机制见 §2.6。
 - **播放上报**：转场时上一首按原因报 `finish`（自然播完）/`skip`（手动切），新歌报 `play`；source 固定 `tv`（来源统计），`play` 事件带当前播放上下文（见上）。
 - **睡眠定时器**（两种互斥）：`setSleepTimer(minutes)` 协程每分钟递减；`setSleepAfterSongs(count)` 在自然转场时递减；归零 pause。UI 入口在设置页。
 - **均衡器**：`PlaybackState` 暴露 eqSupported/eqEnabled/eqPreset/eqBands/eqBandFrequencies/eqBandLevelMin/Max/eqPresetNames。`init` 中 `combine(eqEnabled, eqPreset, eqBands)` 收集 DataStore flow——UI 修改只写 DataStore，闭环自动 `sendEqApply`（幂等）；连接时**先应用缓存配置再 `queryEqInfo`**（保证 info 反映应用后状态），播放就绪（STATE_READY）且仍不支持时 `retryEqSetup` 重试（音频会话晚于连接就绪的冷启动竞态）。`setEqualizerBand` 手动调频段时自动将 preset 置 -1（自定义曲线）。
@@ -152,13 +160,13 @@ DataStore 名 `songloft_tv_settings`，29 个 key：`server_url`、`theme_mode`(
 ### 3.4 播放器 UI（`ui/player/`）
 
 - **PlayerActivity**：独立 Activity，仅承载 `PlayerScreen`。
-- **PlayerViewModel**：collect PlayerController.state 映射 UiState；进度轮询自适应——有逐字歌词时 60ms（卡拉 OK 平滑），否则 500ms；收藏乐观更新、失败回滚。K 歌退出走两步确认（`requestExitKaraoke` → `showExitKaraokeConfirm` → 弹窗确认 → `exitKaraokeMode`），退出时暂停主播放器。
+- **PlayerViewModel**：collect PlayerController.state 映射 UiState；订阅 `lyricHighlightColor`/`lyricFontSize`/`lyricAlignment` 写入 UiState；进度轮询自适应——有逐字歌词时 60ms（卡拉 OK 平滑），否则 500ms；收藏乐观更新、失败回滚。K 歌退出走两步确认（`requestExitKaraoke` → `showExitKaraokeConfirm` → 弹窗确认 → `exitKaraokeMode`），退出时暂停主播放器。
 - **交互**：控制栏 10s 无操作自动隐藏；控制隐藏时——左右键长按连续 ±10s seek、短按切歌、上下/OK 唤出控制栏；媒体键直达（MediaNext/Previous/PlayPause）。控制栏左上角带返回按钮（`PlayerActivity` 内 BackHandler/按钮返回主界面）。
 - **两种模式**：视频（全屏 `VideoPlayer` = PlayerView 绑定 MediaController，多音轨时右上角 TrackChips）；正常音乐有两套可切换皮肤（控制栏「皮肤」按钮，仅正常音乐模式显示，选择写入 DataStore `player_skin`，跨重启保留，默认海报）：
   - **海报**（默认）：`rememberPlayerArtwork` 取色 + `PosterBackdrop` 全高海报/面板过渡 + 右侧标题、音质徽章、歌手与歌词（高亮行停靠 96dp）；无封面回退氛围底色 + 黑胶唱盘。
   - **经典大屏**：模糊封面背景 + 左侧 300dp 圆角方封面与歌名歌手 + 右侧居中歌词，对齐重做前的布局。
   - 两套皮肤共用一次封面加载（`rememberPlayerArtwork` 放在皮肤分支外），切换不重新解码；K 歌/屏保/视频模式不受皮肤影响。
-- **LyricsPanel**：自动滚动居中；逐字行渲染 KaraokeLine（按 word start/end 进度逐字点亮）；附带翻译行。
+- **LyricsPanel**：自动滚动；逐字行渲染 KaraokeLine（按 word start/end 进度逐字点亮）；附带翻译行。`alignment` 参数（0=左对齐默认/1=居中）同时作用于普通行、翻译行与 `SmoothWordHighlightLine` 逐字高亮层；海报/经典大屏/屏保皮肤与设置页歌词预览统一透传 `uiState.lyricAlignment`。
   - **ControlBar**：SeekBar（支持触屏点击定位 + 拖拽 seek）+ 上一曲/播放暂停/下一曲/播放模式/收藏/重新获取歌词/均衡器/队列按钮（重新获取歌词走 `refresh=1` 重跑服务端歌词插件搜索，请求中按钮显示加载圈）。原唱/伴唱按钮对所有非电台歌曲显示：多音轨时 `cycleAudioTrack` 切轨道（Scheme B），单音轨时 `toggleAccompaniment` 开关 DSP 人声消除（Scheme A）。
 - **QueueDrawer**：左侧 400dp 抽屉，当前曲高亮，自动滚到当前位置，点击条目跳播（`PlayerController.playAt(index)`）。
 - **EqPanel**：右侧 440dp 抽屉（与队列抽屉对称），开关 chip（开启/关闭）+ 系统预设 chip（FlowRow 前 6 个）+ 频段增益条（聚焦时左右键 ±1dB 步进，范围 levelMin/100..levelMax/100，手绘轨道+拇指复用 ControlBar SeekBar 样式）；`eqSupported=false` 时仅显示"当前设备不支持均衡器"；Back/点击外部关闭，Back 优先级：队列抽屉 > EQ 面板 > 控制栏。
@@ -256,7 +264,7 @@ K 歌模式下长时间不操作遥控器也不熄屏、不进屏保：`PlayerSc
 | 搜索 Search | 300ms 防抖搜索；**无关键词时直接分页浏览曲库**（首次进入即展示，滚动接近底部懒加载下一页，列表顶部显示"共 N 首"）；自定义 `TvKeyboard`（左侧 8×4 字母方阵+功能键、右侧 4×4 数字/符号方阵可切换 + 一次性 Shift，特殊键用字符串协议"←退格/清空/确定"）；热门标签取 artist facet 前 10；拼音/首字母候选取 `songs/names`（title+artist 去重全量）经 `PinyinMatcher` 索引，输入 ≥2 个字母时匹配候选（旧服务器无该接口时回退 artist facet 值） |
 | 分类 FacetList | 全部歌手/专辑/年份，3 列网格 → 点击进 SongFilter |
 | 筛选 FilteredSongs | 按 artist/album/year 拉 500 首列表 |
-| 歌单 Playlists | 第一项固定为虚拟「全部曲库（仅音乐）」默认置顶歌单（带「默认」角标、不可长按取消、服务端接口失败时仍可见；「电台」页签不显示，见 §4.6）；全部/普通/电台 FilterChip 过滤，4 列网格；长按弹窗确认置顶/取消置顶（上限 7 个，置顶排最前；达上限时确认后自动顶掉最早置顶）；详情页有"播放全部/随机播放" |
+| 歌单 Playlists | 第一项固定为虚拟「全部曲库（仅音乐）」默认置顶歌单（带「默认」角标、不可长按取消、服务端接口失败时仍可见；「电台」页签不显示，见 §4.6）；全部/普通/电台 FilterChip 过滤，4 列网格；长按弹窗确认置顶/取消置顶（上限 7 个，置顶排最前；达上限时确认后自动顶掉最早置顶）；详情页有「播放全部 / 随机播放 / 缓存到本机」：缓存到本机过滤电台与视频后调用 `SongDownloadCache.cacheBatch`（读取 `offline_cache_max_songs`/`offline_cache_max_mb` 上限，URL 走 `UrlHelper.songPlayUrl(id, sourceFormat = format)`，无上限或 0=不限）；缓存中按钮禁用并显示「缓存中…」防重复，按钮下方显示进度/结果消息（`cacheMessage`，如「已缓存 X 首，跳过 Y 首，失败 Z 首」），离开详情页（`clearDetail()`）取消任务 |
 | 我的 My | 收藏按 `song.type` partition 为歌曲/电台两个 Tab；右上角进设置 |
 | 设置 Settings | 见 4.3 |
 | 配置 AuthSetup | 见 4.4 |
@@ -268,6 +276,7 @@ K 歌模式下长时间不操作遥控器也不熄屏、不进屏保：`PlayerSc
 - **服务器**：显示当前服务器地址，点击跳配置页。
 - **音质**：原始("")/mp3/flac 写 DataStore，PlayerController 取流时读取拼入 quality 参数。
 - **播放缓存**：`CacheSizeRow` 调节 0-1024MB（步进 128，D-Pad 左右键 + 触屏滑动，0=关闭、1024=1 GB、其余 xxx MB，"恢复默认"=0）；提示"未播放时修改立即生效，播放中将于下次播放生效；设为 0 即关闭并清空缓存；更换服务器后自动清空"；下方显示**当前占用**（`PlaybackCache.usage` 统计目录文件字节）+ **清除缓存**按钮（`clearPlayCache` 发 `cache/clear`）；占用数值在设置页可见期间**每 5 秒心跳刷新**（`cacheUsageTicker` flow + `repeatOnLifecycle(STARTED)` collect，离开页面自动停止）。
+- **本机下载缓存**：结构与播放缓存对齐——两个 `OfflineLimitRow`（与 `CacheSizeRow` 同款卡片样式，D-Pad 左右键切换档位 + 触屏水平滑动 + "恢复默认"=0 不限）：歌曲数上限档位 0/20/50/100/200/500，容量上限档位 0/500/1024/2048/5120/10240 MB（显示 0→不限、≥1024→N GB）；下方为说明文字 + **当前占用**（`offlineCacheCount` 首 / `formatBytes(offlineCacheBytes)`）+ **清空本机缓存**按钮（`clearOfflineCache()` 调 `SongDownloadCache.clearAll()`）；占用随 `cacheUsageTicker` 心跳一并刷新（`refreshOfflineCacheUsage()`）。
 - **背景播放**：退出应用时是否 stopService（关闭则退出时结束后台播放）。
 - **开机自动续播**：`auto_resume_on_launch`（默认关）。登录完成后 `MainActivity.TvApp` 读 `ResumeSnapshotStore` 快照（独立 DataStore，队列截尾 500 + 曲序 + 进度），经 `PlayerController.resumePlayback` 恢复队列并立即开始播放（电台进度归零）；已有播放队列时跳过（后台播放存活的重启场景）。
 - **自动进入播放器**：`auto_open_player_on_launch`（默认关）。开关开启且启动时存在播放中歌曲（后台播放存活，或续播开启且有快照）时，等待 `MediaController` 连接同步出当前歌曲后自动打开全屏播放器；无歌在播则停留主页。
@@ -276,7 +285,7 @@ K 歌模式下长时间不操作遥控器也不熄屏、不进屏保：`PlayerSc
 - **按键设置**（自定义遥控器按键映射）：二级弹窗内 8 个配置项——上/下/左/右/返回/确认 + 返回顶部/返回底部，点击任意一项进入**录制模式**（"请按下您希望作为【X】使用的按键"，按下物理键即保存并关闭；无法识别的键拒绝、录制非"返回"项时按返回取消、已分配给其他功能键的按键提示不可用），末尾"恢复默认"一键重置；持久化 `key_mapping_*`，重启后生效，机制见 §4.1。适用于 keycode 非标的遥控器/车机方向盘按键。
 - **睡眠定时**：分钟定时 + 播完 N 首两种（互斥），直接调 PlayerController（不持久化），剩余量实时回显。
 - **音效开关**：音效 + 均衡器二合一总开关（开启时分别校验能力，两者均不支持弹"当前设备不支持音效"对话框；关闭时同时关 EQ/SFX）。
-- **歌词**：高亮色（默认跟随主题色/白色）+ 字号调节（`LyricSizeRow`，D-Pad 左右键 + 触屏滑动，30-60sp）。
+- **歌词**（「歌词样式」分组）：高亮色（默认跟随主题色/白色）+ 对齐方式（`lyric_alignment`，左对齐默认 / 居中）+ 字号调节（`LyricSizeRow`，D-Pad 左右键 + 触屏滑动，20-48sp，默认 30）；下方「歌词预览」同步跟随字号与对齐方式。
 - **日志导出**：`logcat -d` 逐行脱敏（Authorization/Cookie 头、JSON token/password 字段、URL token 参数、裸 JWT 四个正则）后写系统下载目录（API 29+ 用 MediaStore）。
 - **帮助**：操作说明对话框（返回键用法/歌单置顶/播放器快捷键/自定义按键四个区块，内容可滚动），共享组件 `ui/components/HelpDialog.kt`。
 - **版权与免责声明**：首次进入主界面弹窗展示（`disclaimer_shown` DataStore 标记，任意方式关闭即视为已展示不再弹出），含版权说明/免责声明/隐私说明/使用安全声明（严禁驾驶中操作本应用的车载警示）四个板块；底部「操作说明」按钮先关闭免责声明再打开 `HelpDialog`，返回键只回到主界面、不会回到免责声明。
@@ -350,3 +359,4 @@ K 歌模式下长时间不操作遥控器也不熄屏、不进屏保：`PlayerSc
 |---|---|
 | StateFlow 初始值硬编码了测试服务器地址/账号/密码（临时测试用，发布前需清理） | `ui/config/AuthViewModel.kt` |
 | 设计稿中的"后台播放开关"、"服务器切换"未实现（后台播放为默认行为） | — |
+| 本机下载缓存：批量任务绑定 `PlaylistViewModel` 生命周期（离开页面即取消）、无逐首进度回调、无单曲删除 UI 入口 | `ui/playlist/PlaylistViewModel.kt`、`data/cache/SongDownloadCache.kt` |

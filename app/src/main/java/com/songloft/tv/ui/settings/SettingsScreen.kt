@@ -262,45 +262,30 @@ fun SettingsScreen(
         Spacer(Modifier.height(24.dp))
 
         SettingsSection("本机下载缓存（离线可播）") {
-            Text(
-                text = "缓存占用：${uiState.offlineCacheCount} 首 / ${formatBytes(uiState.offlineCacheBytes)}",
-                fontSize = 14.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+            // 上限行沿用播放缓存 CacheSizeRow 的卡片样式：左标题 + 提示，右当前值 + 恢复默认
+            OfflineLimitRow(
+                label = "歌曲数上限",
+                hint = "左右键调节，0 为不限",
+                valueText = if (uiState.offlineCacheMaxSongs <= 0) "不限" else "${uiState.offlineCacheMaxSongs} 首",
+                onStep = { delta ->
+                    viewModel.setOfflineCacheMaxSongs(
+                        stepCycle(OFFLINE_MAX_SONGS_OPTIONS, uiState.offlineCacheMaxSongs, delta)
+                    )
+                },
+                onReset = { viewModel.setOfflineCacheMaxSongs(0) }
             )
             Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(text = "歌曲数上限", fontSize = 14.sp)
-                OptionChip(
-                    label = if (uiState.offlineCacheMaxSongs == 0) "不限" else "${uiState.offlineCacheMaxSongs} 首",
-                    isSelected = false,
-                    onClick = {
-                        val opts = listOf(0, 20, 50, 100, 200, 500)
-                        val next = opts[(opts.indexOf(uiState.offlineCacheMaxSongs) + 1) % opts.size]
-                        viewModel.setOfflineCacheMaxSongs(next)
-                    }
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(text = "容量上限", fontSize = 14.sp)
-                OptionChip(
-                    label = if (uiState.offlineCacheMaxMb == 0) "不限" else "${uiState.offlineCacheMaxMb} MB",
-                    isSelected = false,
-                    onClick = {
-                        val opts = listOf(0, 500, 1024, 2048, 5120, 10240)
-                        val next = opts[(opts.indexOf(uiState.offlineCacheMaxMb) + 1) % opts.size]
-                        viewModel.setOfflineCacheMaxMb(next)
-                    }
-                )
-            }
+            OfflineLimitRow(
+                label = "容量上限",
+                hint = "左右键调节，0 为不限",
+                valueText = formatOfflineLimitMb(uiState.offlineCacheMaxMb),
+                onStep = { delta ->
+                    viewModel.setOfflineCacheMaxMb(
+                        stepCycle(OFFLINE_MAX_MB_OPTIONS, uiState.offlineCacheMaxMb, delta)
+                    )
+                },
+                onReset = { viewModel.setOfflineCacheMaxMb(0) }
+            )
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "两个上限先到哪个就停；已缓存歌曲在播放时优先读本地文件。",
@@ -310,8 +295,14 @@ fun SettingsScreen(
             Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Text(
+                    text = "当前占用：${uiState.offlineCacheCount} 首 / ${formatBytes(uiState.offlineCacheBytes)}",
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+                )
                 OptionChip(
                     label = "清空本机缓存",
                     isSelected = false,
@@ -1259,6 +1250,107 @@ private fun CacheSizeRow(
     }
 }
 
+@Composable
+private fun OfflineLimitRow(
+    label: String,
+    hint: String,
+    valueText: String,
+    onStep: (Int) -> Unit,
+    onReset: () -> Unit
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    // 触屏水平滑动累计距离，每满一个步进阈值切换一档
+    var dragAccum by remember { mutableFloatStateOf(0f) }
+    val slideStepPx = with(LocalDensity.current) { OFFLINE_LIMIT_SLIDE_THRESHOLD.toDp().toPx() }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .onFocusChanged { isFocused = it.isFocused }
+            .onKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                when (event.key) {
+                    Key.DirectionLeft -> { onStep(-1); true }
+                    Key.DirectionRight -> { onStep(1); true }
+                    else -> false
+                }
+            }
+            .focusable()
+            .pointerInput(slideStepPx) {
+                // 触屏水平滑动切换档位；只消费水平拖动，垂直滑动让位给列表滚动
+                detectHorizontalDragGestures(
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        dragAccum += dragAmount
+                        while (dragAccum >= slideStepPx) {
+                            onStep(1)
+                            dragAccum -= slideStepPx
+                        }
+                        while (dragAccum <= -slideStepPx) {
+                            onStep(-1)
+                            dragAccum += slideStepPx
+                        }
+                    }
+                )
+            }
+            .background(
+                if (isFocused) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+            )
+            .then(
+                if (isFocused) Modifier.border(
+                    2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp)
+                ) else Modifier
+            )
+            .padding(16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = label,
+                fontSize = 16.sp,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = hint,
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+            )
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = valueText,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            OptionChip(
+                label = "恢复默认",
+                isSelected = false,
+                onClick = onReset
+            )
+        }
+    }
+}
+
+/** 在预设档位列表中按 delta 循环切换（当前值不在列表中时从首档开始） */
+private fun stepCycle(options: List<Int>, current: Int, delta: Int): Int {
+    val index = options.indexOf(current).takeIf { it >= 0 } ?: 0
+    return options[(index + delta + options.size) % options.size]
+}
+
+private fun formatOfflineLimitMb(mb: Int): String = when {
+    mb <= 0 -> "不限"
+    mb >= 1024 -> "${mb / 1024} GB"
+    else -> "$mb MB"
+}
+
 private fun formatCacheSize(mb: Int): String = when {
     mb <= 0 -> "关闭"
     mb >= 1024 -> "1 GB"
@@ -1283,6 +1375,11 @@ private const val CACHE_SIZE_MAX = 1024
 private const val CACHE_SIZE_STEP = 128
 private const val CACHE_SIZE_DEFAULT = 0
 private const val CACHE_SIZE_SLIDE_THRESHOLD = 24f
+
+// 本机下载缓存上限档位：0 表示不限
+private val OFFLINE_MAX_SONGS_OPTIONS = listOf(0, 20, 50, 100, 200, 500)
+private val OFFLINE_MAX_MB_OPTIONS = listOf(0, 500, 1024, 2048, 5120, 10240)
+private const val OFFLINE_LIMIT_SLIDE_THRESHOLD = 24f
 
 // 按键设置弹窗列表最大高度：超出后滚动，避免小屏设备上按钮被截断
 private const val KEY_MAPPING_DIALOG_LIST_HEIGHT = 320
