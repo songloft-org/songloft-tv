@@ -208,21 +208,21 @@ fun PlaylistDetailScreen(
                                 )
                                 ActionButton(
                                     icon = Icons.Rounded.Save,
-                                    label = "缓存到本机",
-                                    enabled = canPlayAll,
+                                    label = if (uiState.isCaching) "缓存中…" else "缓存到本机",
+                                    enabled = canPlayAll && !uiState.isCaching,
                                     onClick = { viewModel.cacheCurrentPlaylistOffline() }
                                 )
                             }
+                        }
+                    }
 
-                        if (uiState.cacheMessage != null) {
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = uiState.cacheMessage!!,
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                            )
-                        }
-                        }
+                    if (uiState.cacheMessage != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = uiState.cacheMessage!!,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                        )
                     }
 
                     Spacer(Modifier.height(20.dp))

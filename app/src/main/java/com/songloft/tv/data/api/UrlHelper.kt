@@ -5,6 +5,9 @@ import android.os.Build
 object UrlHelper {
     private var baseUrl: String = ""
 
+    /** 当前服务器地址（已去尾部斜杠）；未初始化时为空串。 */
+    val currentServerUrl: String get() = baseUrl
+
     // Android 5（API 21/22）系统无 FLAC 解码器，强制 format=mp3 让服务端转码
     // （服务端对 mp3 源直接透传，FLAC/WAV 等转为 mp3，见 songloft GetSongPlay）
     // 注：官方保证系统自带 FLAC 解码器是 API 27 起，API 23~26 不保证（实际多数固件带了）；

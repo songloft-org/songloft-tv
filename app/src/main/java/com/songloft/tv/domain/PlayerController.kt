@@ -1564,7 +1564,7 @@ class PlayerController @Inject constructor(
 
     private fun buildMediaItem(song: Song, track: Track? = null): MediaItem {
         val radioUrl = if (song.type == "radio") UrlHelper.resolve(song.url) else null
-        // 本机下载缓存优先（纯音频单曲；多音轨/视频仍需走网络保留轨选择）
+        // 本机下载缓存优先（仅未指定具体轨的纯音频单曲；指定轨/视频/电台仍走网络）
         val offlinePath = offlineCache.cachedPathSync(song.id)
         val uri = if (offlinePath != null && track == null && !song.isVideo && song.type != "radio") {
             android.net.Uri.fromFile(java.io.File(offlinePath)).toString()

@@ -47,6 +47,7 @@ data class PlaylistDetailUiState(
     val allServerTotal: Int = 0,
     val isLoading: Boolean = true,
     val error: String? = null,
+    val isCaching: Boolean = false,
     val cacheMessage: String? = null
 )
 
@@ -77,6 +78,7 @@ class PlaylistViewModel @Inject constructor(
 
     private var detailJob: Job? = null
     private var loadMoreJob: Job? = null
+    private var cacheJob: Job? = null
 
     /** 用户置顶歌单 id，下标 0 最前（新置顶排最前） */
     val pinnedIds: StateFlow<List<Long>> = preferencesDataStore.pinnedPlaylistIds
@@ -281,31 +283,41 @@ class PlaylistViewModel @Inject constructor(
 
     fun clearDetail() {
         detailJob?.cancel()
+        cacheJob?.cancel()
+        cacheJob = null
         _detailState.value = PlaylistDetailUiState()
     }
 
     /** 把当前歌单的歌批量下载到本机（首数/容量上限，先到哪个就停）。 */
     fun cacheCurrentPlaylistOffline() {
+        if (cacheJob?.isActive == true) return
         val songs = _detailState.value.songs.filter { it.type != "radio" && !it.isVideo }
         if (songs.isEmpty()) {
             _detailState.value = _detailState.value.copy(cacheMessage = "无可缓存歌曲")
             return
         }
-        viewModelScope.launch {
-            _detailState.value = _detailState.value.copy(cacheMessage = "准备缓存 " + songs.size + " 首…")
-            val maxSongs = preferencesDataStore.offlineCacheMaxSongs.first()
-            val maxBytes = preferencesDataStore.offlineCacheMaxMb.first() * 1024L * 1024L
-            val result = withContext(Dispatchers.IO) {
-                playerController.offlineCache.cacheBatch(
-                    songs,
-                    urlOf = { s: Song -> UrlHelper.songPlayUrl(s.id, sourceFormat = s.format) },
-                    maxSongs = maxSongs,
-                    maxBytes = maxBytes,
-                )
-            }
+        cacheJob = viewModelScope.launch {
             _detailState.value = _detailState.value.copy(
-                cacheMessage = "已缓存 " + result.first + " 首，跳过 " + result.second + " 首，失败 " + result.third + " 首",
+                isCaching = true,
+                cacheMessage = "正在缓存 " + songs.size + " 首…",
             )
+            try {
+                val maxSongs = preferencesDataStore.offlineCacheMaxSongs.first()
+                val maxBytes = preferencesDataStore.offlineCacheMaxMb.first() * 1024L * 1024L
+                val result = withContext(Dispatchers.IO) {
+                    playerController.offlineCache.cacheBatch(
+                        songs,
+                        urlOf = { s: Song -> UrlHelper.songPlayUrl(s.id, sourceFormat = s.format) },
+                        maxSongs = maxSongs,
+                        maxBytes = maxBytes,
+                    )
+                }
+                _detailState.value = _detailState.value.copy(
+                    cacheMessage = "已缓存 " + result.first + " 首，跳过 " + result.second + " 首，失败 " + result.third + " 首",
+                )
+            } finally {
+                _detailState.value = _detailState.value.copy(isCaching = false)
+            }
         }
     }
 

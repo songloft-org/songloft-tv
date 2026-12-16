@@ -9,6 +9,7 @@ import java.util.concurrent.TimeUnit
 
 object ApiClient {
     private var baseUrl: String = ""
+    @Volatile private var httpClient: OkHttpClient? = null
     private var retrofit: Retrofit? = null
     private var api: SongloftApi? = null
     val authInterceptor = AuthInterceptor()
@@ -42,6 +43,7 @@ object ApiClient {
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
             .build()
+        httpClient = client
 
         val apiUrl = "${baseUrl}/api/v1/"
 
@@ -56,6 +58,11 @@ object ApiClient {
 
     fun getApi(): SongloftApi {
         return api ?: throw IllegalStateException("ApiClient not initialized. Call initialize(url) first.")
+    }
+
+    /** 复用统一配置的 OkHttpClient（超时、TLS 兼容、鉴权与 401 刷新 token） */
+    fun getHttpClient(): OkHttpClient {
+        return httpClient ?: throw IllegalStateException("ApiClient not initialized. Call initialize(url) first.")
     }
 
     fun isInitialized(): Boolean = api != null

@@ -109,7 +109,10 @@ fun SettingsScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            viewModel.cacheUsageTicker.collect { viewModel.refreshPlayCacheUsage() }
+            viewModel.cacheUsageTicker.collect {
+                viewModel.refreshPlayCacheUsage()
+                viewModel.refreshOfflineCacheUsage()
+            }
         }
     }
 
@@ -258,8 +261,6 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(24.dp))
 
-        Spacer(Modifier.height(24.dp))
-
         SettingsSection("本机下载缓存（离线可播）") {
             Text(
                 text = "缓存占用：${uiState.offlineCacheCount} 首 / ${formatBytes(uiState.offlineCacheBytes)}",
@@ -318,6 +319,8 @@ fun SettingsScreen(
                 )
             }
         }
+
+        Spacer(Modifier.height(24.dp))
 
         SettingsSection("背景播放（退出应用后继续播放）") {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
