@@ -39,6 +39,8 @@ fun LyricsPanel(
     modifier: Modifier = Modifier,
     highlightColor: Color = PlayerColors.TextPrimary,
     fontSize: Int = 30,
+    /** 歌词对齐方式：0=左对齐（默认），1=居中 */
+    alignment: Int = 0,
     /**
      * 高亮行停靠位置：距歌词容器顶部的 dp 值。
      * null = 保持原行为（整段歌词在容器里居中，屏保模式用）；
@@ -57,6 +59,7 @@ fun LyricsPanel(
     val inactiveSize = (fontSize * 22 / 30).sp
     val inactiveLineHeight = (fontSize * 30 / 30).sp
     val translationSize = (fontSize * 16 / 30).sp
+    val textAlign = if (alignment == 1) TextAlign.Center else TextAlign.Start
 
     LaunchedEffect(currentIndex) {
         if (currentIndex >= 0 && currentIndex < lyrics.size) {
@@ -94,7 +97,8 @@ fun LyricsPanel(
                         line = line,
                         progressMs = currentPosition,
                         highlightColor = highlightColor,
-                        fontSize = fontSize
+                        fontSize = fontSize,
+                        textAlign = textAlign
                     )
                 } else {
                     Text(
@@ -104,7 +108,7 @@ fun LyricsPanel(
                         fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
                         color = if (isActive) highlightColor else PlayerColors.TextPrimary.copy(alpha = alpha),
                         style = TextStyle(shadow = PlayerColors.LyricShadow),
-                        textAlign = TextAlign.Center,
+                        textAlign = textAlign,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 8.dp, horizontal = 16.dp)
@@ -116,7 +120,7 @@ fun LyricsPanel(
                         text = line.translation,
                         fontSize = translationSize,
                         color = PlayerColors.LyricsWord,
-                        textAlign = TextAlign.Center,
+                        textAlign = textAlign,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 8.dp)
@@ -138,7 +142,8 @@ private fun SmoothWordHighlightLine(
     line: LyricLine,
     progressMs: Long,
     highlightColor: Color,
-    fontSize: Int = 30
+    fontSize: Int = 30,
+    textAlign: TextAlign = TextAlign.Start
 ) {
     val words = line.words ?: return
     if (words.isEmpty()) return
@@ -159,7 +164,7 @@ private fun SmoothWordHighlightLine(
             fontWeight = FontWeight.Bold,
             color = PlayerColors.LyricsInactive,
             style = TextStyle(shadow = PlayerColors.LyricShadow),
-            textAlign = TextAlign.Center,
+            textAlign = textAlign,
             onTextLayout = { layout = it },
             modifier = Modifier.fillMaxWidth()
         )
@@ -174,7 +179,7 @@ private fun SmoothWordHighlightLine(
                 fontWeight = FontWeight.Bold,
                 color = highlightColor,
                 style = TextStyle(shadow = PlayerColors.LyricShadow),
-                textAlign = TextAlign.Center,
+                textAlign = textAlign,
                 modifier = Modifier
                     .fillMaxWidth()
                     .drawWithContent {

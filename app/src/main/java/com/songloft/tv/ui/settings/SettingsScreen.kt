@@ -437,10 +437,15 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(24.dp))
 
-        SettingsSection("歌词亮色") {
+        SettingsSection("歌词样式") {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OptionChip("跟随主题色", uiState.lyricHighlightColor == 2) { viewModel.setLyricHighlightColor(2) }
                 OptionChip("白色", uiState.lyricHighlightColor == 1) { viewModel.setLyricHighlightColor(1) }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OptionChip("左对齐", uiState.lyricAlignment == 0) { viewModel.setLyricAlignment(0) }
+                OptionChip("居中", uiState.lyricAlignment == 1) { viewModel.setLyricAlignment(1) }
             }
             Spacer(Modifier.height(12.dp))
             LyricSizeRow(
@@ -457,12 +462,12 @@ fun SettingsScreen(
                 lineHeight = (uiState.lyricFontSize * 42 / 30).sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
-                textAlign = TextAlign.Center,
+                textAlign = if (uiState.lyricAlignment == 1) TextAlign.Center else TextAlign.Start,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
-                    .padding(vertical = 16.dp)
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
             )
         }
 

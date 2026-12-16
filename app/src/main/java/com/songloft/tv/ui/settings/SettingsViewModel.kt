@@ -60,6 +60,7 @@ data class SettingsUiState(
     val crashLogFileNames: List<String> = emptyList(),
     val lyricHighlightColor: Int = 2,
     val lyricFontSize: Int = 30,
+    val lyricAlignment: Int = 0,
     val fontSizeScale: Int = 1,
     val playCacheMb: Int = 0,
     val playCacheUsageBytes: Long = 0,
@@ -149,6 +150,11 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             dataStore.lyricFontSize.collect { size ->
                 _uiState.value = _uiState.value.copy(lyricFontSize = size)
+            }
+        }
+        viewModelScope.launch {
+            dataStore.lyricAlignment.collect { alignment ->
+                _uiState.value = _uiState.value.copy(lyricAlignment = alignment)
             }
         }
         viewModelScope.launch {
@@ -288,6 +294,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setLyricFontSize(size: Int) {
         viewModelScope.launch { dataStore.setLyricFontSize(size) }
+    }
+
+    fun setLyricAlignment(alignment: Int) {
+        viewModelScope.launch { dataStore.setLyricAlignment(alignment) }
     }
 
     fun setFontSizeScale(scale: Int) {

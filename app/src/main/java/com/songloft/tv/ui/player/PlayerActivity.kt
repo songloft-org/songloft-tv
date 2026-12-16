@@ -405,6 +405,7 @@ fun PlayerScreen(
                                 currentPosition = uiState.currentPosition,
                                 highlightColor = highlightColor,
                                 fontSize = 46,
+                                alignment = uiState.lyricAlignment,
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 96.dp)
                             )
                         }

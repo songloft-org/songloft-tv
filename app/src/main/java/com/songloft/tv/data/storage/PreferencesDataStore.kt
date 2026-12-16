@@ -47,6 +47,7 @@ class PreferencesDataStore @Inject constructor(
         private val PRE_TRANSCODE_ENABLED = booleanPreferencesKey("pre_transcode_enabled")
         val LYRIC_HIGHLIGHT_COLOR = intPreferencesKey("lyric_highlight_color")
         val LYRIC_FONT_SIZE = intPreferencesKey("lyric_font_size")
+        val LYRIC_ALIGNMENT = intPreferencesKey("lyric_alignment")
         // 播放器皮肤：0=海报，1=经典大屏
         private val PLAYER_SKIN = intPreferencesKey("player_skin")
         // 用户自定义 GitHub 加速源前缀，空串 = 直连
@@ -108,6 +109,8 @@ class PreferencesDataStore @Inject constructor(
     val lyricHighlightColor: Flow<Int> = context.dataStore.data.map { it[LYRIC_HIGHLIGHT_COLOR] ?: 2 }
     // 歌词字号：当前句字号 sp，默认 30；非当前句/翻译行按比例派生
     val lyricFontSize: Flow<Int> = context.dataStore.data.map { it[LYRIC_FONT_SIZE] ?: 30 }
+    // 歌词对齐方式：0=左对齐（默认），1=居中
+    val lyricAlignment: Flow<Int> = context.dataStore.data.map { it[LYRIC_ALIGNMENT] ?: 0 }
     // 播放器皮肤序号：对应 PlayerSkin.ordinal，默认海报
     val playerSkin: Flow<Int> = context.dataStore.data.map { it[PLAYER_SKIN] ?: 0 }
     // 用户自定义 GitHub 加速源前缀，默认直连
@@ -226,6 +229,10 @@ class PreferencesDataStore @Inject constructor(
 
     suspend fun setLyricFontSize(size: Int) {
         context.dataStore.edit { it[LYRIC_FONT_SIZE] = size }
+    }
+
+    suspend fun setLyricAlignment(alignment: Int) {
+        context.dataStore.edit { it[LYRIC_ALIGNMENT] = if (alignment == 1) 1 else 0 }
     }
 
     suspend fun setPlayerSkin(ordinal: Int) {

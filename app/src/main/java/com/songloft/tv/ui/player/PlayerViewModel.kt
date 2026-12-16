@@ -66,6 +66,7 @@ data class PlayerUiState(
     val vocalRemovalEnabled: Boolean = false,
     val lyricHighlightColor: Int = 2,
     val lyricFontSize: Int = 30,
+    val lyricAlignment: Int = 0,
     // 播放器皮肤（仅正常音乐模式生效）
     val playerSkin: PlayerSkin = PlayerSkin.POSTER,
     // 控制栏常驻：开启后底部功能菜单不自动隐藏
@@ -148,6 +149,11 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             dataStore.lyricFontSize.collect { size ->
                 _uiState.update { it.copy(lyricFontSize = size) }
+            }
+        }
+        viewModelScope.launch {
+            dataStore.lyricAlignment.collect { alignment ->
+                _uiState.update { it.copy(lyricAlignment = alignment) }
             }
         }
         viewModelScope.launch {

@@ -119,6 +119,7 @@ fun PosterPlayerSkin(
                 currentPosition = uiState.currentPosition,
                 highlightColor = lyricHighlightColor(uiState),
                 fontSize = uiState.lyricFontSize,
+                alignment = uiState.lyricAlignment,
                 // 顶部有歌名/歌手占位，高亮行上移到距歌词区顶部 96dp
                 focusTopDp = 96,
                 modifier = Modifier.fillMaxSize()
@@ -216,7 +217,8 @@ fun ClassicPlayerSkin(
                 currentIndex = uiState.currentLyricIndex,
                 currentPosition = uiState.currentPosition,
                 highlightColor = lyricHighlightColor(uiState),
-                fontSize = uiState.lyricFontSize
+                fontSize = uiState.lyricFontSize,
+                alignment = uiState.lyricAlignment
             )
         }
     }
