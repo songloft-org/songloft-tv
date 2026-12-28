@@ -14,6 +14,9 @@ object LyricParser {
     // 绝对时间戳逐字标记：[[mm:ss.xx]]文本
     private val absWordRegex = Regex("""\[\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?]]([^\[]*)""")
 
+    // 单尖括号绝对时间戳逐字标记：<mm:ss.xx>文本（到下个 < 为止）
+    private val absAngleWordRegex = Regex("""<(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?>([^<]*)""")
+
     fun parsePayload(
         lyric: String?,
         tlyric: String? = null,
@@ -47,7 +50,9 @@ object LyricParser {
     }
 
     fun containsWordByWord(content: String): Boolean =
-        content.contains("[[") || lxWordRegex.containsMatchIn(content)
+        content.contains("[[") ||
+            lxWordRegex.containsMatchIn(content) ||
+            absAngleWordRegex.containsMatchIn(content)
 
     fun parseWordByWord(content: String): List<LyricLine> {
         val lyrics = mutableListOf<LyricLine>()
@@ -62,6 +67,7 @@ object LyricParser {
             val words: List<LyricWord>? = when {
                 lxWordRegex.containsMatchIn(body) -> parseLxWords(body, lineTime ?: 0L)
                 body.contains("[[") -> parseAbsWords(body)
+                absAngleWordRegex.containsMatchIn(body) -> parseAbsAngleWords(body)
                 else -> null
             }
 
@@ -149,6 +155,24 @@ object LyricParser {
             starts.add(timeOf(m))
             texts.add(text)
         }
+        return buildAbsWords(starts, texts)
+    }
+
+    // 单尖括号绝对时间逐字，语义与 songloft-player-flutter f705992 保持一致：
+    // 空文本占位标签（如 <00:00.000>）跳过，末字 end 由下方跨行阶段补齐。
+    private fun parseAbsAngleWords(body: String): List<LyricWord> {
+        val starts = mutableListOf<Long>()
+        val texts = mutableListOf<String>()
+        for (m in absAngleWordRegex.findAll(body)) {
+            val text = m.groupValues[4]
+            if (text.isEmpty()) continue
+            starts.add(timeOf(m))
+            texts.add(text)
+        }
+        return buildAbsWords(starts, texts)
+    }
+
+    private fun buildAbsWords(starts: List<Long>, texts: List<String>): List<LyricWord> {
         return starts.indices.map { i ->
             LyricWord(
                 start = starts[i],
